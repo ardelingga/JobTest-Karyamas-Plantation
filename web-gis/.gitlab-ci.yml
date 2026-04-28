@@ -1,0 +1,24 @@
+stages:
+  - deploy
+
+deploy_to_ubuntu_pc:
+  stage: deploy
+  tags:
+    - ardelingga-ubuntu-pc  # Matches the local GitLab Runner tag
+  only:
+    - main                 # Runs on push or merge to main branch
+  script:
+    - echo "Mulai proses deployment web-gis di Ubuntu PC..."
+    
+    # 1. Generate .env file from GitLab CI/CD Variables
+    - echo "NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3000}" > .env
+    - echo "PORT=${PORT:-3000}" >> .env
+    - echo "NEXT_PUBLIC_GEOSERVER_URL=${NEXT_PUBLIC_GEOSERVER_URL:-https://geoserver.ardelingga.site/geoserver/wms}" >> .env
+    - echo "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3001}" >> .env
+    
+    # 2. Deploy using Docker Compose
+    # --build ensures the latest Dockerfile changes are applied
+    - docker compose down --remove-orphans
+    - docker compose up -d --build
+    
+    - echo "Deployment berhasil! web-gis berjalan di port ${PORT:-3000}"

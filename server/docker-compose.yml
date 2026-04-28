@@ -1,0 +1,120 @@
+# =============================================================================
+# docker-compose.yml  (Root — Server Entry Point)
+# =============================================================================
+# Run with:  docker compose up -d
+#            docker compose logs -f
+#
+# Services:
+#   db               → PostgreSQL 15 + PostGIS 3.3
+#                       Auto-imports all Shapefiles from ./dataset/ on first run
+#   geoserver        → GeoServer 2.25.2 (Kartoza)
+#   geoserver-config → One-shot Python script that auto-publishes all layers
+#                       to GeoServer via its REST API
+# =============================================================================
+
+services:
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # PostgreSQL 15 + PostGIS 3.3
+  # ────────────────────────────────────────────────────────────────────────────
+  db:
+    # Build a custom image that extends the official PostGIS image.
+    # The base image lacks shp2pgsql (CLI tools); our Dockerfile adds them.
+    build:
+      context: ./pg-postgis
+      dockerfile: Dockerfile
+    container_name: pg_postgis_jobtest
+    environment:
+      POSTGRES_USER:     jobtest_gis_db_user
+      POSTGRES_PASSWORD: "123321"
+      POSTGRES_DB:       jobtest_gis_db
+    ports:
+      - "5432:5432"
+    volumes:
+      # Persistent database storage
+      - pgdata:/var/lib/postgresql/data
+      # Mount the shapefile dataset so shp2pgsql can access them inside the container.
+      # The import script (20_import_shapefiles.sh) is baked into the image via Dockerfile COPY.
+      # NOTE: We do NOT mount ./pg-postgis/initdb here because a volume mount would override
+      # the entire /docker-entrypoint-initdb.d/ directory, hiding the base image's critical
+      # 10_postgis.sh script that installs the PostGIS extension.
+      - ./dataset:/dataset:ro
+    networks:
+      - gis_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobtest_gis_db_user -d jobtest_gis_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # GeoServer 2.25.2
+  # ────────────────────────────────────────────────────────────────────────────
+  geoserver:
+    image: kartoza/geoserver:2.25.2
+    container_name: geoserver_jobtest
+    ports:
+      - "8080:8080"
+    environment:
+      GEOSERVER_ADMIN_USER:     admin
+      GEOSERVER_ADMIN_PASSWORD: geoserver
+      # Enable Vector Tiles plugin (MVT support)
+      STABLE_EXTENSIONS:              vectortiles-plugin
+      FORCE_DOWNLOAD_STABLE_EXTENSIONS: "true"
+      # Memory tuning (adjust based on your machine)
+      INITIAL_MEMORY: 512m
+      MAXIMUM_MEMORY: 2G
+    volumes:
+      # Persistent GeoServer data directory (workspaces, layers, styles)
+      - geoserver_data:/opt/geoserver/data_dir
+    networks:
+      - gis_network
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # GeoServer is ready when the REST API returns HTTP 200
+      test: ["CMD-SHELL", "curl -fs -u admin:geoserver http://localhost:8080/geoserver/rest/about/version.json || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 90s
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # GeoServer Auto-Configurator (one-shot)
+  # Runs setup_geoserver.py after GeoServer is confirmed healthy.
+  # Creates workspace, datastore, and publishes all layers automatically.
+  # ────────────────────────────────────────────────────────────────────────────
+  geoserver-config:
+    image: python:3.11-slim
+    container_name: geoserver_config_jobtest
+    init: true  # Use tini as PID 1 for clean signal handling in one-shot containers
+    command: python /configure/setup_geoserver.py
+    volumes:
+      - ./geoserver/configure:/configure:ro
+    networks:
+      - gis_network
+    depends_on:
+      geoserver:
+        condition: service_healthy
+    restart: "no"  # Run once and exit
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Networks
+# ──────────────────────────────────────────────────────────────────────────────
+networks:
+  gis_network:
+    driver: bridge
+    name: gis_network_jobtest
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Volumes
+# ──────────────────────────────────────────────────────────────────────────────
+volumes:
+  pgdata:
+    name: pgdata_jobtest
+  geoserver_data:
+    name: geoserver_data_jobtest

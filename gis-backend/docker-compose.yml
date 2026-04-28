@@ -1,0 +1,24 @@
+services:
+  app:
+    build: .
+    container_name: gis_app
+    restart: always
+    ports:
+      - "${APP_PORT:-3001}:${APP_PORT:-3001}"
+    environment:
+      - DB_HOST=${DB_HOST:-pg_postgis_jobtest}
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_USER=${DB_USER:-jobtest_gis_db_user}
+      - DB_PASS=${DB_PASS:-123321}
+      - DB_NAME=${DB_NAME:-jobtest_gis_db}
+      - APP_PORT=${APP_PORT:-3001}
+      - JWT_SECRET=${JWT_SECRET:-secret}
+      - JWT_ACCESS_EXPIRY_HOURS=${JWT_ACCESS_EXPIRY_HOURS:-1}
+      - JWT_REFRESH_EXPIRY_DAYS=${JWT_REFRESH_EXPIRY_DAYS:-7}
+    networks:
+      - gis_network
+
+networks:
+  gis_network:
+    external: true
+    name: gis_network_jobtest

@@ -1,0 +1,19 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Environment variables
+.env
+
+# MacOS & Windows specifics
+.DS_Store
+Thumbs.db
+
+# Documentation
+README.md
+implementation_plan.md
+
+# Setup Scripts
+setup.sh
+setup.ps1

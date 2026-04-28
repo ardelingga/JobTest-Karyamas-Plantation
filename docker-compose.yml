@@ -1,0 +1,170 @@
+# =============================================================================
+# docker-compose.yml  (Root — Single Entry Point)
+# =============================================================================
+#
+# Jalankan semua service:
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Build APK Android (opsional — jalan terpisah):
+#   docker compose --profile android up android-build
+#
+# Service yang berjalan:
+#   db               → PostgreSQL 15 + PostGIS 3.3          :5432
+#   geoserver        → GeoServer 2.25.2                     :8080
+#   geoserver-config → Auto-publish layers ke GeoServer (one-shot)
+#   backend          → Go + Fiber REST API                  :3001
+#   web_gis          → Next.js 15 Web GIS                   :3000
+#   android-build    → Build debug APK (profile: android)
+# =============================================================================
+
+services:
+
+  # ── PostgreSQL 15 + PostGIS 3.3 ─────────────────────────────────────────────
+  db:
+    build:
+      context: ./server/pg-postgis
+      dockerfile: Dockerfile
+    container_name: pg_postgis_jobtest
+    environment:
+      POSTGRES_USER:     jobtest_gis_db_user
+      POSTGRES_PASSWORD: "123321"
+      POSTGRES_DB:       jobtest_gis_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./server/dataset:/dataset:ro
+    networks:
+      - gis_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobtest_gis_db_user -d jobtest_gis_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ── GeoServer 2.25.2 ─────────────────────────────────────────────────────────
+  geoserver:
+    image: kartoza/geoserver:2.25.2
+    container_name: geoserver_jobtest
+    ports:
+      - "8080:8080"
+    environment:
+      GEOSERVER_ADMIN_USER:             admin
+      GEOSERVER_ADMIN_PASSWORD:         geoserver
+      STABLE_EXTENSIONS:                vectortiles-plugin
+      FORCE_DOWNLOAD_STABLE_EXTENSIONS: "true"
+      INITIAL_MEMORY:                   512m
+      MAXIMUM_MEMORY:                   2G
+    volumes:
+      - geoserver_data:/opt/geoserver/data_dir
+    networks:
+      - gis_network
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -u admin:geoserver http://localhost:8080/geoserver/rest/about/version.json || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 90s
+
+  # ── GeoServer Auto-Configurator (one-shot) ───────────────────────────────────
+  # Otomatis buat workspace, datastore, dan publish semua layer setelah GeoServer ready.
+  geoserver-config:
+    image: python:3.11-slim
+    container_name: geoserver_config_jobtest
+    init: true
+    command: python /configure/setup_geoserver.py
+    volumes:
+      - ./server/geoserver/configure:/configure:ro
+    networks:
+      - gis_network
+    depends_on:
+      geoserver:
+        condition: service_healthy
+    restart: "no"
+
+  # ── Backend: Go + Fiber REST API ─────────────────────────────────────────────
+  backend:
+    build:
+      context: ./gis-backend
+      dockerfile: Dockerfile
+    container_name: gis_app
+    restart: always
+    ports:
+      - "3001:3001"
+    environment:
+      DB_HOST:                  db
+      DB_PORT:                  5432
+      DB_USER:                  jobtest_gis_db_user
+      DB_PASS:                  "123321"
+      DB_NAME:                  jobtest_gis_db
+      APP_PORT:                 3001
+      JWT_SECRET:               jobtest-gis-jwt-s3cr3t-2024
+      JWT_ACCESS_EXPIRY_HOURS:  1
+      JWT_REFRESH_EXPIRY_DAYS:  7
+    networks:
+      - gis_network
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ── Frontend: Next.js 15 Web GIS ─────────────────────────────────────────────
+  # NEXT_PUBLIC_* di-pass sebagai build args karena Next.js bake env vars ini
+  # ke dalam client bundle saat `npm run build`.
+  # HOST_IP dibaca dari file .env di root — ganti dengan IP server kamu.
+  web_gis:
+    build:
+      context: ./web-gis
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_APP_URL:        http://${HOST_IP:-localhost}:3000
+        NEXT_PUBLIC_API_URL:        http://${HOST_IP:-localhost}:3001
+        NEXT_PUBLIC_GEOSERVER_URL:  http://${HOST_IP:-localhost}:8080/geoserver/wms
+    container_name: web_gis_app
+    restart: always
+    ports:
+      - "3000:3000"
+    networks:
+      - gis_network
+    depends_on:
+      - backend
+      - geoserver
+
+  # ── Android APK Builder (opsional) ──────────────────────────────────────────
+  # Jalankan dengan: docker compose --profile android up android-build
+  # APK output di host: AndroidGIS/app/build/outputs/apk/debug/app-debug.apk
+  android-build:
+    profiles: [android]
+    build:
+      context: ./AndroidGIS
+      dockerfile: Dockerfile.android
+    container_name: android_apk_builder
+    environment:
+      - HOST_IP=${HOST_IP:-localhost}
+    volumes:
+      # Source code di-mount dari host → APK muncul langsung di host
+      - ./AndroidGIS:/workspace
+      # Cache Gradle agar tidak download dependency ulang setiap run
+      - android_gradle_cache:/root/.gradle
+    restart: "no"
+
+# ── Networks ─────────────────────────────────────────────────────────────────
+networks:
+  gis_network:
+    driver: bridge
+    name: gis_network_jobtest
+
+# ── Volumes ──────────────────────────────────────────────────────────────────
+volumes:
+  pgdata:
+    name: pgdata_jobtest
+  geoserver_data:
+    name: geoserver_data_jobtest
+  android_gradle_cache:
+    name: android_gradle_cache_jobtest

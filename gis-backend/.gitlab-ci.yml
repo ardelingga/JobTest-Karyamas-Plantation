@@ -1,0 +1,32 @@
+stages:
+  - deploy
+
+deploy_to_ubuntu:
+  stage: deploy
+  tags:
+    - ardelingga-ubuntu-pc  # Mengunci job ini agar hanya dijalankan oleh runner khusus Anda
+  only:
+    - main       # Hanya berjalan ketika push/merge ke branch main
+  script:
+    - echo "Mulai proses deployment di Ubuntu PC..."
+    
+    # 1. Membuat file .env dari GitLab CI/CD Variables
+    # Kita membuat file .env secara dinamis agar Docker Compose bisa membacanya
+    # Jika variabel tidak ada di GitLab, kita gunakan default yang sinkron dengan external DB
+    - echo "APP_PORT=${APP_PORT:-3001}" > .env
+    - echo "DB_HOST=${DB_HOST:-pg_postgis_jobtest}" >> .env
+    - echo "DB_PORT=${DB_PORT:-5432}" >> .env
+    - echo "DB_USER=${DB_USER:-jobtest_gis_db_user}" >> .env
+    - echo "DB_PASS=${DB_PASS:-123321}" >> .env
+    - echo "DB_NAME=${DB_NAME:-jobtest_gis_db}" >> .env
+    - echo "JWT_SECRET=${JWT_SECRET:-secret}" >> .env
+    - echo "JWT_ACCESS_EXPIRY_HOURS=${JWT_ACCESS_EXPIRY_HOURS:-1}" >> .env
+    - echo "JWT_REFRESH_EXPIRY_DAYS=${JWT_REFRESH_EXPIRY_DAYS:-7}" >> .env
+    
+    # 2. Menjalankan Docker Compose
+    # --build memastikan Dockerfile di-rebuild jika ada perubahan code
+    # -d berjalan di background
+    - docker compose down --remove-orphans
+    - docker compose up -d --build
+    
+    - echo "Deployment berhasil! Service berjalan di port ${APP_PORT:-3001}"

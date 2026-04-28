@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Leaflet CSS - must be imported globally */
+@import "leaflet/dist/leaflet.css";
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+#__next {
+  height: 100%;
+}
+
+/* ── Custom Leaflet popup styling ── */
+.gis-popup-wrapper .leaflet-popup-content-wrapper {
+  padding: 0;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+}
+
+.gis-popup-wrapper .leaflet-popup-content {
+  margin: 0;
+  padding: 0;
+}
+
+.gis-popup-wrapper .leaflet-popup-tip-container {
+  display: none;
+}
+
+.gis-popup-wrapper .leaflet-popup-close-button {
+  display: none;
+}
+
+/* ── Hide default Leaflet attribution box ── */
+.leaflet-control-attribution {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+/* ── Selection Highlight Animation ── */
+.path-selection-highlight {
+  animation: selection-pulse 2s infinite ease-in-out;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.5));
+}
+
+@keyframes selection-pulse {
+  0% {
+    stroke-opacity: 1;
+    stroke-width: 3;
+  }
+  50% {
+    stroke-opacity: 0.5;
+    stroke-width: 5;
+  }
+  100% {
+    stroke-opacity: 1;
+    stroke-width: 3;
+  }
+}
+

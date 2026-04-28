@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Map Pin Icon -->
+    <group
+        android:translateX="54"
+        android:translateY="54">
+
+        <!-- Pin body - Amber/Orange -->
+        <path
+            android:fillColor="#F5AA1C"
+            android:pathData="M0,-24c-8.84,0 -16,7.16 -16,16c0,12 16,28 16,28s16,-16 16,-28c0,-8.84 -7.16,-16 -16,-16z" />
+
+        <!-- Inner circle - Navy Dark -->
+        <path
+            android:fillColor="#182A45"
+            android:pathData="M0,-14c-3.31,0 -6,2.69 -6,6c0,3.31 2.69,6 6,6c3.31,0 6,-2.69 6,-6c0,-3.31 -2.69,-6 -6,-6z" />
+
+        <!-- Map icon inside circle - Amber -->
+        <path
+            android:fillColor="#F5AA1C"
+            android:pathData="M-3,-11l0,6l2,-1l2,1l2,-1l0,-6l-2,1l-2,-1z" />
+    </group>
+</vector>

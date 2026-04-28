@@ -1,0 +1,18 @@
+services:
+  web_gis:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: web_gis_app
+    restart: always
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    networks:
+      - gis_network
+
+networks:
+  gis_network:
+    external: true
+    name: gis_network_jobtest
